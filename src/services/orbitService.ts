@@ -50,7 +50,10 @@ function timestampToIso(val: unknown): string {
 export function isSignedInAdmin(): boolean {
   const user = auth.currentUser;
   if (!user) return false;
-  return user.email === ADMIN_OWNER_EMAIL && user.emailVerified;
+  return (
+    (user.email || '').toLowerCase() === ADMIN_OWNER_EMAIL.toLowerCase() &&
+    user.emailVerified
+  );
 }
 
 export function loadLocalCacheApps(): OrbitApp[] {

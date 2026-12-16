@@ -1,5 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { signInWithPopup, signOut } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+} from 'firebase/auth';
 import {
   CheckCircle2,
   Cloud,
@@ -88,6 +94,7 @@ export const AdminSheet: React.FC<AdminSheetProps> = ({
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
   const [, setAuthTick] = useState(0);
 
   const uploadedSizeUrlRef = useRef<string>('');
@@ -164,6 +171,56 @@ export const AdminSheet: React.FC<AdminSheetProps> = ({
     setReleaseDownloadUrl(matched.downloadUrl);
   }, [isOpen, unlocked, tab, selectedReleaseAppId, apps]);
 
+  const formatFirebaseAuthError = (err: unknown): string => {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+
+    switch (code) {
+      case 'auth/unauthorized-domain':
+        return `النطاق الحالي (${host}) غير مصرّح له في Firebase. أضفه في Firebase Console ← Authentication ← Settings ← Authorized domains.`;
+      case 'auth/popup-blocked':
+        return 'المتصفح حجب نافذة تسجيل الدخول المنبثقة. اسمح بالنوافذ المنبثقة أو افتح الموقع في تبويب مستقل.';
+      case 'auth/popup-closed-by-user':
+        return 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية.';
+      case 'auth/cancelled-popup-request':
+        return 'تم إلغاء الطلب السابق، يرجى الانتظار والمحاولة مرة واحدة.';
+      case 'auth/operation-not-allowed':
+        return 'تسجيل الدخول عبر Google غير مفعّل في إعدادات Authentication داخل Firebase.';
+      case 'auth/network-request-failed':
+        return 'تعذّر الاتصال بخوادم Google. تحقق من اتصال الإنترنت وحاول مرة أخرى.';
+      case 'auth/web-storage-unsupported':
+        return 'المتصفح يمنع تخزين جلسة الدخول هنا. افتح الموقع مباشرة في متصفح Chrome أو Safari.';
+      default:
+        return err instanceof Error ? err.message : 'فشل تسجيل الدخول';
+    }
+  };
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, () => {
+      setAuthTick((v) => v + 1);
+    });
+
+    getRedirectResult(auth)
+      .then((res) => {
+        if (res?.user) {
+          if ((res.user.email || '').toLowerCase() !== ADMIN_OWNER_EMAIL.toLowerCase()) {
+            setErrorMessage(`تم تسجيل الدخول بحساب ${res.user.email}. الكتابة السحابية تتطلب حساب المالك ${ADMIN_OWNER_EMAIL}.`);
+          } else {
+            setStatusMessage(t.cloudSynced);
+          }
+          setAuthTick((v) => v + 1);
+        }
+      })
+      .catch((err) => {
+        setErrorMessage(formatFirebaseAuthError(err));
+      });
+
+    return () => unsubscribe();
+  }, [t.cloudSynced]);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -193,17 +250,37 @@ export const AdminSheet: React.FC<AdminSheetProps> = ({
   };
 
   const handleGoogleSignIn = async () => {
+    if (authBusy) return;
     setErrorMessage('');
+    setStatusMessage('');
+    setAuthBusy(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const cred = await signInWithPopup(auth, googleProvider);
       setAuthTick((v) => v + 1);
-      if (auth.currentUser?.email !== ADMIN_OWNER_EMAIL) {
-        setErrorMessage(`تم تسجيل الدخول بحساب ${auth.currentUser?.email}. الكتابة السحابية تتطلب حساب المالك ${ADMIN_OWNER_EMAIL}.`);
+      const email = cred.user?.email || '';
+      if (email.toLowerCase() !== ADMIN_OWNER_EMAIL.toLowerCase()) {
+        setErrorMessage(`تم تسجيل الدخول بحساب ${email}. الكتابة السحابية تتطلب حساب المالك ${ADMIN_OWNER_EMAIL}.`);
       } else {
         setStatusMessage(t.cloudSynced);
       }
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'فشل تسجيل الدخول');
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      const isTopLevelWindow = typeof window !== 'undefined' && window.self === window.top;
+      if (isTopLevelWindow && (code === 'auth/popup-blocked' || code === 'auth/web-storage-unsupported')) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          setErrorMessage(formatFirebaseAuthError(redirectErr));
+          return;
+        }
+      }
+      setErrorMessage(formatFirebaseAuthError(err));
+    } finally {
+      setAuthBusy(false);
     }
   };
 
@@ -506,9 +583,11 @@ export const AdminSheet: React.FC<AdminSheetProps> = ({
                     <button
                       type="button"
                       onClick={handleGoogleSignIn}
-                      className="h-8 px-3.5 rounded-full bg-white text-[#1C1C1E] text-xs font-semibold hover:opacity-90 transition whitespace-nowrap"
+                      disabled={authBusy}
+                      className="h-8 px-3.5 rounded-full bg-white text-[#1C1C1E] text-xs font-semibold hover:opacity-90 disabled:opacity-60 transition whitespace-nowrap inline-flex items-center gap-1.5"
                     >
-                      {t.signInGoogle}
+                      {authBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>{t.signInGoogle}</span>
                     </button>
                   )}
                 </div>
