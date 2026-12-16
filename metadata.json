@@ -1,0 +1,6 @@
+{
+  "name": "Orbit",
+  "description": "An iOS-inspired personal app store for publishing apps, release notes, and offline-ready updates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,240 @@
+{
+  "entities": {
+    "AppEntry": {
+      "title": "AppEntry",
+      "description": "Published application listing in the Orbit app store.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 2,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "nameAr": {
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 140,
+          "minLength": 1
+        },
+        "subtitleAr": {
+          "type": "string",
+          "maxLength": 140,
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000,
+          "minLength": 1
+        },
+        "descriptionAr": {
+          "type": "string",
+          "maxLength": 2000,
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Productivity", "Developer", "Creativity", "Utilities", "Audio", "Design"],
+          "maxLength": 32
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 32,
+          "minLength": 1
+        },
+        "size": {
+          "type": "string",
+          "maxLength": 32,
+          "minLength": 1
+        },
+        "iconUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "iconPreset": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "heroImageUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "screenshots": {
+          "type": "array",
+          "description": "Up to 6 screenshot image URLs or preset tokens."
+        },
+        "downloadUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "downloads": {
+          "type": "integer"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "isNew": {
+          "type": "boolean"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "whatsNew": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "whatsNewAr": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "nameAr",
+        "subtitle",
+        "subtitleAr",
+        "description",
+        "descriptionAr",
+        "category",
+        "version",
+        "size",
+        "iconUrl",
+        "iconPreset",
+        "heroImageUrl",
+        "screenshots",
+        "downloadUrl",
+        "downloads",
+        "featured",
+        "isNew",
+        "published",
+        "whatsNew",
+        "whatsNewAr",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppVersion": {
+      "title": "AppVersion",
+      "description": "Release history record for an application.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "appId": {
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 2,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 32,
+          "minLength": 1
+        },
+        "size": {
+          "type": "string",
+          "maxLength": 32,
+          "minLength": 1
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000,
+          "minLength": 1
+        },
+        "notesAr": {
+          "type": "string",
+          "maxLength": 1000,
+          "minLength": 1
+        },
+        "downloadUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "appId",
+        "version",
+        "size",
+        "notes",
+        "notesAr",
+        "downloadUrl",
+        "ownerId",
+        "createdAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized publisher UID record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/apps/{appId}": {
+      "schema": { "$ref": "#/entities/AppEntry" },
+      "description": "Publicly readable published app listings; admin-managed writes; public +1 download increments."
+    },
+    "/apps/{appId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/AppVersion" },
+      "description": "Immutable release notes and version history records under each app."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Publisher admin access allowlist."
+    }
+  }
+}

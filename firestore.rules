@@ -1,0 +1,164 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'suno56099@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['Productivity', 'Developer', 'Creativity', 'Utilities', 'Audio', 'Design'];
+    }
+
+    function isValidApp(data) {
+      return data.keys().hasAll([
+        'id', 'name', 'nameAr', 'subtitle', 'subtitleAr',
+        'description', 'descriptionAr', 'category', 'version', 'size',
+        'iconUrl', 'iconPreset', 'heroImageUrl', 'screenshots', 'downloadUrl',
+        'downloads', 'featured', 'isNew', 'published',
+        'whatsNew', 'whatsNewAr', 'ownerId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'name', 'nameAr', 'subtitle', 'subtitleAr',
+        'description', 'descriptionAr', 'category', 'version', 'size',
+        'iconUrl', 'iconPreset', 'heroImageUrl', 'screenshots', 'downloadUrl',
+        'downloads', 'featured', 'isNew', 'published',
+        'whatsNew', 'whatsNewAr', 'ownerId', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+      data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 80 &&
+      data.subtitle is string && data.subtitle.size() >= 1 && data.subtitle.size() <= 140 &&
+      data.subtitleAr is string && data.subtitleAr.size() >= 1 && data.subtitleAr.size() <= 140 &&
+      data.description is string && data.description.size() >= 1 && data.description.size() <= 2000 &&
+      data.descriptionAr is string && data.descriptionAr.size() >= 1 && data.descriptionAr.size() <= 2000 &&
+      data.category is string && data.category.size() <= 32 && isValidCategory(data.category) &&
+      data.version is string && data.version.size() >= 1 && data.version.size() <= 32 &&
+      data.size is string && data.size.size() >= 1 && data.size.size() <= 32 &&
+      data.iconUrl is string && data.iconUrl.size() <= 2048 &&
+      data.iconPreset is string && data.iconPreset.size() <= 64 &&
+      data.heroImageUrl is string && data.heroImageUrl.size() <= 2048 &&
+      data.screenshots is list && data.screenshots.size() <= 6 &&
+      (data.screenshots.size() == 0 || (data.screenshots[0] is string && data.screenshots[0].size() <= 2048)) &&
+      data.downloadUrl is string && data.downloadUrl.size() <= 2048 &&
+      data.downloads is int && data.downloads >= 0 &&
+      data.featured is bool &&
+      data.isNew is bool &&
+      data.published is bool &&
+      data.whatsNew is string && data.whatsNew.size() <= 1000 &&
+      data.whatsNewAr is string && data.whatsNewAr.size() <= 1000 &&
+      isValidId(data.ownerId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidVersion(data) {
+      return data.keys().hasAll([
+        'id', 'appId', 'version', 'size', 'notes', 'notesAr', 'downloadUrl', 'ownerId', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'appId', 'version', 'size', 'notes', 'notesAr', 'downloadUrl', 'ownerId', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.appId) &&
+      data.version is string && data.version.size() >= 1 && data.version.size() <= 32 &&
+      data.size is string && data.size.size() >= 1 && data.size.size() <= 32 &&
+      data.notes is string && data.notes.size() >= 1 && data.notes.size() <= 1000 &&
+      data.notesAr is string && data.notesAr.size() >= 1 && data.notesAr.size() <= 1000 &&
+      data.downloadUrl is string && data.downloadUrl.size() <= 2048 &&
+      isValidId(data.ownerId) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'role', 'createdAt']) &&
+      data.keys().hasOnly(['uid', 'role', 'createdAt']) &&
+      isValidId(data.uid) &&
+      data.role is string && data.role == 'admin' &&
+      data.createdAt is timestamp;
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdmin(incoming()) && incoming().uid == uid && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /apps/{appId} {
+      allow get: if isValidId(appId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(appId) &&
+        isValidApp(incoming()) &&
+        incoming().id == appId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(appId) &&
+        isValidApp(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (
+            isAdmin() &&
+            incoming().updatedAt == request.time
+          ) ||
+          (
+            existing().published == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['downloads']) &&
+            incoming().downloads == existing().downloads + 1
+          )
+        );
+      allow delete: if isAdmin() && isValidId(appId);
+
+      match /versions/{versionId} {
+        allow get: if isValidId(appId) && isValidId(versionId) && (
+          (exists(/databases/$(database)/documents/apps/$(appId)) &&
+           get(/databases/$(database)/documents/apps/$(appId)).data.published == true) ||
+          isAdmin()
+        );
+        allow list: if (
+          exists(/databases/$(database)/documents/apps/$(appId)) &&
+          get(/databases/$(database)/documents/apps/$(appId)).data.published == true
+        ) || isAdmin();
+        allow create: if isAdmin() &&
+          isValidId(appId) &&
+          isValidId(versionId) &&
+          isValidVersion(incoming()) &&
+          incoming().id == versionId &&
+          incoming().appId == appId &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/apps/$(appId));
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(appId) && isValidId(versionId);
+      }
+    }
+  }
+}
